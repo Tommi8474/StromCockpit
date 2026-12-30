@@ -1,0 +1,9 @@
+{
+  "name": "StromCockpit",
+  "short_name": "StromCockpit",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d1422",
+  "theme_color": "#101827",
+  "icons": []
+}

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="StromCockpit">
+<title>StromCockpit</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#0d1422;--panel:#172235;--panel2:#202e44;--text:#f4f7fb;--muted:#a9b6c8;--accent:#56d6a0;--blue:#69a9ff;--orange:#ffbd69;--red:#ff7d83;--line:#2c3b52}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111d30,#0b1220 55%);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+.wrap{max-width:920px;margin:auto;padding:22px 16px 100px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}.brand{font-size:25px;font-weight:800;letter-spacing:-.7px}.brand span{color:var(--accent)}.period{font-size:12px;color:var(--muted);text-align:right}
+h1{font-size:21px;margin:20px 0 12px}h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12px;color:var(--muted)}
+.hero{background:linear-gradient(135deg,#1d3850,#173e3c);border:1px solid #315c60;border-radius:22px;padding:21px;margin-bottom:13px;box-shadow:0 14px 36px #0003}
+.hero .label{color:#c3e6dc;font-size:13px}.big{font-size:38px;font-weight:800;letter-spacing:-1px;margin:3px 0}.hero .sub{font-size:13px;color:#c3e6dc}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0}.metric-label{font-size:12px;color:var(--muted);margin-bottom:5px}.metric{font-size:23px;font-weight:750;letter-spacing:-.5px}.positive{color:var(--accent)}.negative{color:var(--orange)}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:#111b2bed;backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:center;gap:5px;padding:9px 8px max(9px,env(safe-area-inset-bottom));z-index:5}
+.tabs button{background:transparent;color:var(--muted);border:0;border-radius:12px;padding:9px 12px;font-size:12px;flex:1;max-width:150px}.tabs button.active{background:var(--panel2);color:var(--accent);font-weight:700}
+.view{display:none}.view.active{display:block}.section{margin-top:16px}
+input,select{width:100%;background:#0e1929;color:var(--text);border:1px solid #3a4b63;border-radius:11px;padding:12px;font-size:16px;margin:5px 0 12px}
+label{font-size:13px;color:var(--muted)}button.primary{background:var(--accent);color:#082018;border:0;border-radius:12px;padding:12px 16px;font-weight:800;font-size:15px;width:100%;margin-top:4px}
+button.secondary,.action{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-weight:650}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.list{display:flex;flex-direction:column;gap:8px}.item{display:flex;justify-content:space-between;gap:10px;background:#111c2c;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:14px}
+.barlist{display:flex;align-items:end;gap:8px;height:150px;padding:12px 4px 0}.barcol{flex:1;text-align:center;min-width:0}.bar{background:linear-gradient(180deg,var(--accent),#2c9877);border-radius:7px 7px 2px 2px;min-height:3px}.barval{font-size:10px;color:var(--muted);margin-bottom:4px}.barname{font-size:10px;color:var(--muted);margin-top:5px}
+.notice{background:#30291d;border:1px solid #66502d;color:#ffe0ad;border-radius:12px;padding:11px;font-size:13px;margin:12px 0}
+.empty{padding:18px;text-align:center;color:var(--muted);font-size:14px}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+@media(min-width:650px){.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.wrap{padding-top:32px}.big{font-size:46px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div class="brand">Strom<span>Cockpit</span></div><div class="period" id="periodLabel">Abrechnungsjahr<br>01.05. – 30.04.</div></header>
+
+<section class="view active" id="dashboard">
+  <div class="hero"><div class="label">Verbrauch im aktuellen Abrechnungsjahr</div><div class="big" id="yearKwh">– kWh</div><div class="sub" id="yearDates">01.05. – 30.04.</div></div>
+  <div class="grid">
+    <div class="card"><div class="metric-label">Stromkosten bisher</div><div class="metric" id="yearCost">– €</div></div>
+    <div class="card"><div class="metric-label">Abschläge bezahlt</div><div class="metric" id="yearPaid">– €</div></div>
+    <div class="card"><div class="metric-label">Differenz / Guthaben</div><div class="metric positive" id="balance">– €</div></div>
+    <div class="card"><div class="metric-label">Letzter Zählerstand</div><div class="metric" id="lastMeter">– kWh</div></div>
+  </div>
+  <div class="section card"><h2>Monatlicher Verbrauch</h2><div class="small">Verbrauch je Abrechnungsmonat in kWh</div><div class="barlist" id="chart"></div></div>
+  <div class="section card"><h2>Letzte Erfassung</h2><div id="lastEntry" class="muted">Noch keine Zählerstände erfasst.</div></div>
+  <div class="notice">Die Werte sind eine Auswertung deiner Eingaben. Das Guthaben bzw. die Nachzahlung ist eine rechnerische Prognose, keine offizielle Abrechnung.</div>
+</section>
+
+<section class="view" id="meter">
+  <h1>Zählerstand erfassen</h1>
+  <div class="card">
+    <label for="meterDate">Ablesedatum</label><input id="meterDate" type="date">
+    <label for="meterValue">Zählerstand in kWh</label><input id="meterValue" type="number" inputmode="decimal" step="0.01" min="0" placeholder="z. B. 12450,60">
+    <button class="primary" id="saveMeter">Zählerstand speichern</button>
+    <div class="small" style="margin-top:9px">Bitte möglichst jeden Monat am gleichen Tag ablesen. Ein neuer Stand muss höher oder gleich dem vorherigen Stand sein.</div>
+  </div>
+  <div class="section"><h2>Bisherige Zählerstände</h2><div class="list" id="meterList"><div class="empty">Noch keine Einträge.</div></div></div>
+</section>
+
+<section class="view" id="tariffs">
+  <h1>Tarife verwalten</h1>
+  <div class="card">
+    <h2>Neuen Tarif hinterlegen</h2>
+    <label for="tariffDate">Gültig ab</label><input id="tariffDate" type="date">
+    <label for="workPrice">Arbeitspreis (Cent/kWh)</label><input id="workPrice" type="number" step="0.001" min="0" placeholder="z. B. 32,50">
+    <label for="basePrice">Grundgebühr (Euro/Monat)</label><input id="basePrice" type="number" step="0.01" min="0" placeholder="z. B. 12,00">
+    <button class="primary" id="saveTariff">Tarif speichern</button>
+  </div>
+  <div class="section"><h2>Tarifhistorie</h2><div class="list" id="tariffList"><div class="empty">Noch keine Tarife hinterlegt.</div></div></div>
+  <div class="small" style="margin-top:10px">Preisänderungen gelten ab dem eingetragenen Datum. Die App ordnet den Verbrauch anhand der Ablesezeiträume dem gültigen Tarif zu.</div>
+</section>
+
+<section class="view" id="payments">
+  <h1>Abschlagszahlungen</h1>
+  <div class="card">
+    <h2>Abschlag erfassen</h2>
+    <label for="paymentDate">Zahlungsdatum</label><input id="paymentDate" type="date">
+    <label for="paymentAmount">Betrag in Euro</label><input id="paymentAmount" type="number" min="0" step="0.01" placeholder="z. B. 110,00">
+    <button class="primary" id="savePayment">Abschlag speichern</button>
+  </div>
+  <div class="section"><h2>Zahlungshistorie</h2><div class="list" id="paymentList"><div class="empty">Noch keine Abschläge erfasst.</div></div></div>
+</section>
+
+<section class="view" id="analysis">
+  <h1>Auswertung & Daten</h1>
+  <div class="card">
+    <h2>Abrechnungsjahr</h2>
+    <label for="yearSelect">Zeitraum auswählen</label><select id="yearSelect"></select>
+    <div class="grid" style="margin-top:8px">
+      <div><div class="metric-label">Verbrauch</div><div class="metric" id="analysisKwh">–</div></div>
+      <div><div class="metric-label">Kosten</div><div class="metric" id="analysisCost">–</div></div>
+      <div><div class="metric-label">Abschläge</div><div class="metric" id="analysisPaid">–</div></div>
+      <div><div class="metric-label">Saldo</div><div class="metric" id="analysisBalance">–</div></div>
+    </div>
+  </div>
+  <div class="section card"><h2>Daten sichern</h2><p class="small">Exportiere deine Einträge regelmäßig als CSV-Dateien. Die Daten werden zunächst nur in diesem Browser auf diesem Gerät gespeichert.</p><div class="row"><button class="secondary" id="exportAll">CSV exportieren</button><button class="secondary" id="backup">Backup-Datei</button></div><label for="restoreFile" style="display:block;margin-top:12px">Backup wiederherstellen</label><input id="restoreFile" type="file" accept="application/json"></div>
+  <div class="section card"><h2>Wichtiger Hinweis</h2><p class="small">Wenn du Browserdaten löschst oder das Gerät wechselst, können lokal gespeicherte Daten verloren gehen. Nutze deshalb regelmäßig die Backup-Funktion. GitHub Pages veröffentlicht nur die App-Dateien, nicht deine persönlichen Verbrauchsdaten.</p></div>
+</section>
+</div>
+
+<nav class="tabs">
+<button class="active" data-view="dashboard">Übersicht</button><button data-view="meter">Zählerstand</button><button data-view="tariffs">Tarife</button><button data-view="payments">Abschläge</button><button data-view="analysis">Auswertung</button>
+</nav>
+<script>
+const KEY='stromcockpit_v1';
+let db=load();
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{meters:[],tariffs:[],payments:[]}}catch(e){return {meters:[],tariffs:[],payments:[]}}}
+function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const euro=n=>fmt(n)+' €';
+const dateFmt=s=>new Date(s+'T12:00:00').toLocaleDateString('de-DE');
+function currentStart(date=new Date()){let y=date.getFullYear();if(date.getMonth()<4)y--;return y}
+function periodOf(date){let d=new Date(date+'T12:00:00');let y=currentStart(d);return {start:`${y}-05-01`,end:`${y+1}-04-30`,year:y}}
+function inPeriod(date,y){return date>=`${y}-05-01`&&date<=`${y+1}-04-30`}
+function sorted(a){return [...a].sort((x,y)=>x.date.localeCompare(y.date))}
+function usageRows(){let m=sorted(db.meters);return m.slice(1).map((x,i)=>({from:m[i],to:x,kwh:Math.max(0,Number(x.value)-Number(m[i].value))}))}
+function tariffAt(date){return sorted(db.tariffs).filter(t=>t.date<=date).at(-1)}
+function costBetween(from,to,kwh){ // weighted by calendar days when tariff changes within reading interval
+ let start=new Date(from+'T12:00:00'),end=new Date(to+'T12:00:00');let days=Math.max(1,Math.round((end-start)/86400000));
+ let points=[from,...sorted(db.tariffs).filter(t=>t.date>from&&t.date<=to).map(t=>t.date),to];
+ let cost=0;
+ for(let i=0;i<points.length-1;i++){let a=points[i],b=points[i+1],ta=tariffAt(a);if(!ta)continue;let da=new Date(a+'T12:00:00'),dbb=new Date(b+'T12:00:00');let partDays=Math.max(0,Math.round((dbb-da)/86400000));let partKwh=kwh*partDays/days;cost+=partKwh*Number(ta.work)/100;cost+=Number(ta.base)*partDays/30.4375;}
+ return cost;
+}
+function yearStats(y){
+ const rows=usageRows().filter(r=>r.to.date>=`${y}-05-01`&&r.to.date<=`${y+1}-04-30`);
+ let kwh=rows.reduce((s,r)=>s+r.kwh,0),cost=rows.reduce((s,r)=>s+costBetween(r.from.date,r.to.date,r.kwh),0);
+ // Include tariff-based fixed charge from May 1 to the latest reading in the selected year.
+ const relevantMeters=sorted(db.meters).filter(m=>inPeriod(m.date,y));
+ if(relevantMeters.length&&rows.length===0) cost=0;
+ const paid=db.payments.filter(p=>inPeriod(p.date,y)).reduce((s,p)=>s+Number(p.amount),0);
+ return {kwh,cost,paid,balance:paid-cost,rows};
+}
+function years(){let ys=new Set([currentStart()]);db.meters.forEach(m=>ys.add(periodOf(m.date).year));db.payments.forEach(p=>ys.add(periodOf(p.date).year));return [...ys].sort((a,b)=>b-a)}
+function render(){
+ let y=currentStart(),s=yearStats(y),meters=sorted(db.meters),last=meters.at(-1);
+ $('periodLabel').innerHTML=`Abrechnungsjahr<br>${y}/ ${String(y+1).slice(-2)}`;
+ $('yearDates').textContent=`01.05.${y} – 30.04.${y+1}`;
+ $('yearKwh').textContent=fmt(s.kwh,1)+' kWh';$('yearCost').textContent=euro(s.cost);$('yearPaid').textContent=euro(s.paid);
+ $('balance').textContent=(s.balance>=0?'+':'−')+euro(Math.abs(s.balance));$('balance').className='metric '+(s.balance>=0?'positive':'negative');
+ $('lastMeter').textContent=last?fmt(last.value)+' kWh':'– kWh';
+ $('lastEntry').textContent=last?`${dateFmt(last.date)} · ${fmt(last.value)} kWh`:'Noch keine Zählerstände erfasst.';
+ $('meterList').innerHTML=meters.length?meters.slice().reverse().map(m=>`<div class="item"><span>${dateFmt(m.date)}</span><strong>${fmt(m.value)} kWh</strong></div>`).join(''):'<div class="empty">Noch keine Einträge.</div>';
+ $('tariffList').innerHTML=db.tariffs.length?sorted(db.tariffs).reverse().map(t=>`<div class="item"><span>Ab ${dateFmt(t.date)}</span><strong>${fmt(t.work,3)} ct/kWh · ${euro(t.base)}/Monat</strong></div>`).join(''):'<div class="empty">Noch keine Tarife hinterlegt.</div>';
+ $('paymentList').innerHTML=db.payments.length?[...db.payments].sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<div class="item"><span>${dateFmt(p.date)}</span><strong>${euro(p.amount)}</strong></div>`).join(''):'<div class="empty">Noch keine Abschläge erfasst.</div>';
+ const months=['Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez','Jan','Feb','Mär','Apr'];let vals=months.map((_,i)=>{let mo=(i+4)%12,yr=y+(i>=8?1:0);let key=`${yr}-${String(mo+1).padStart(2,'0')}`;return s.rows.filter(r=>r.to.date.slice(0,7)===key).reduce((a,r)=>a+r.kwh,0)});let max=Math.max(1,...vals);
+ $('chart').innerHTML=vals.map((v,i)=>`<div class="barcol"><div class="barval">${v?fmt(v,0):''}</div><div class="bar" style="height:${Math.max(v?5:2,v/max*105)}px;opacity:${v?1:.22}"></div><div class="barname">${months[i]}</div></div>`).join('');
+ $('yearSelect').innerHTML=years().map(v=>`<option value="${v}">${v}/${String(v+1).slice(-2)}</option>`).join('');
+ if(!$('yearSelect').value)$('yearSelect').value=y;renderAnalysis();
+}
+function renderAnalysis(){let y=Number($('yearSelect').value||currentStart()),s=yearStats(y);$('analysisKwh').textContent=fmt(s.kwh,1)+' kWh';$('analysisCost').textContent=euro(s.cost);$('analysisPaid').textContent=euro(s.paid);$('analysisBalance').textContent=(s.balance>=0?'+':'−')+euro(Math.abs(s.balance));}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.view));if(b.dataset.view==='analysis')renderAnalysis()}));
+$('saveMeter').onclick=()=>{let date=$('meterDate').value,value=Number($('meterValue').value);if(!date||!Number.isFinite(value)||value<0)return alert('Bitte Datum und gültigen Zählerstand eingeben.');if(db.meters.some(m=>m.date===date))return alert('Für dieses Datum gibt es bereits einen Zählerstand.');let prev=sorted(db.meters).filter(m=>m.date<date).at(-1),next=sorted(db.meters).find(m=>m.date>date);if((prev&&value<prev.value)||(next&&value>next.value))return alert('Der Zählerstand passt nicht zur zeitlichen Reihenfolge. Bitte prüfen.');db.meters.push({date,value});$('meterValue').value='';save();alert('Zählerstand gespeichert.')};
+$('saveTariff').onclick=()=>{let date=$('tariffDate').value,work=Number($('workPrice').value),base=Number($('basePrice').value);if(!date||$('workPrice').value===''||$('basePrice').value===''||work<0||base<0)return alert('Bitte Gültigkeitsdatum, Arbeitspreis und Grundgebühr eingeben.');if(db.tariffs.some(t=>t.date===date))return alert('Für dieses Datum ist bereits ein Tarif hinterlegt.');db.tariffs.push({date,work,base});$('workPrice').value='';$('basePrice').value='';save();alert('Tarif gespeichert.')};
+$('savePayment').onclick=()=>{let date=$('paymentDate').value,amount=Number($('paymentAmount').value);if(!date||$('paymentAmount').value===''||amount<=0)return alert('Bitte Datum und Betrag eingeben.');db.payments.push({date,amount});$('paymentAmount').value='';save();alert('Abschlag gespeichert.')};
+$('yearSelect').onchange=renderAnalysis;
+function download(name,content,type='text/csv;charset=utf-8'){let a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\ufeff'+content],{type}));a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+$('exportAll').onclick=()=>{let lines=['Typ;Datum;Wert 1;Wert 2'];db.meters.forEach(x=>lines.push(`Zählerstand;${x.date};${x.value};kWh`));db.tariffs.forEach(x=>lines.push(`Tarif;${x.date};${x.work};ct/kWh;Grundgebühr ${x.base} EUR/Monat`));db.payments.forEach(x=>lines.push(`Abschlag;${x.date};${x.amount};EUR`));download('stromcockpit-export.csv',lines.join('\n'))};
+$('backup').onclick=()=>download('stromcockpit-backup.json',JSON.stringify(db,null,2),'application/json');
+$('restoreFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!Array.isArray(x.meters)||!Array.isArray(x.tariffs)||!Array.isArray(x.payments))throw Error();if(confirm('Vorhandene Daten durch dieses Backup ersetzen?')){db=x;save();alert('Backup wiederhergestellt.')}}catch(err){alert('Die Datei ist kein gültiges StromCockpit-Backup.')}e.target.value=''};
+const today=new Date().toISOString().slice(0,10);['meterDate','tariffDate','paymentDate'].forEach(id=>$(id).value=today);
+render();
+</script>
+</body></html>
