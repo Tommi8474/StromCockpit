@@ -37,6 +37,8 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 
 <section class="view active" id="dashboard">
   <div class="hero"><div class="label">Verbrauch im aktuellen Abrechnungsjahr</div><div class="big" id="yearKwh">– kWh</div><div class="sub" id="yearDates">01.05. – 30.04.</div></div>
+  <div class="section card"><h2>Prognose Netzbezug im Abrechnungsjahr</h2><div class="metric" id="yearForecast">– kWh</div><div class="small" id="forecastDetail">Saisonale Schätzung mit Solarproduktion.</div></div>
+  <div class="grid"><div class="card"><div class="metric-label">Solarproduktion bisher</div><div class="metric" id="solarActual">– kWh</div></div><div class="card"><div class="metric-label">Solarproduktion bis 30.04. erwartet</div><div class="metric" id="solarForecast">– kWh</div></div></div>
   <div class="grid">
     <div class="card"><div class="metric-label">Stromkosten bisher</div><div class="metric" id="yearCost">– €</div></div>
     <div class="card"><div class="metric-label">Abschläge bezahlt</div><div class="metric" id="yearPaid">– €</div></div>
@@ -83,6 +85,21 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   <div class="section"><h2>Zahlungshistorie</h2><div class="list" id="paymentList"><div class="empty">Noch keine Abschläge erfasst.</div></div></div>
 </section>
 
+<section class="view" id="solar">
+  <h1>Solarproduktion</h1>
+  <div class="card">
+    <h2>Wechselrichterstand erfassen</h2>
+    <div class="small">Anlage: 1.000 W · Westausrichtung · ca. 30° Neigung · in Betrieb seit 14.06.2026</div>
+    <label for="solarDate">Ablesedatum</label><input id="solarDate" type="date">
+    <label for="solarValue">Kumulierte Solarproduktion in kWh</label><input id="solarValue" type="number" inputmode="decimal" step="0.01" min="0" placeholder="z. B. 526,94">
+    <button class="primary" id="saveSolar">Solarstand speichern</button>
+    <div class="small" style="margin-top:9px">Bitte den Gesamtwert aus der Wechselrichter-App eintragen, nicht nur den Tagesertrag. Der erste bekannte Stand wird mit 526,94 kWh zum 30.12.2026 übernommen.</div>
+  </div>
+  <div class="section card"><h2>Eigenverbrauchsanteil</h2><label for="selfUse">Geschätzter Anteil des Solarstroms, den du selbst nutzt (%)</label><input id="selfUse" type="number" min="0" max="100" step="1" value="70"><div class="small">Startwert 70 % als Annahme. Wenn du deinen tatsächlichen Eigenverbrauch nicht kennst, kannst du diesen Wert zunächst so lassen. Die Prognose wird damit entsprechend gekennzeichnet.</div></div>
+  <div class="section"><h2>Solarhistorie</h2><div class="list" id="solarList"><div class="empty">Noch keine Solarstände erfasst.</div></div></div>
+  <div class="notice">Die Solarprognose ist eine Schätzung anhand deiner bisherigen Produktion und eines typischen saisonalen Ertragsverlaufs für eine westlich ausgerichtete Anlage mit ca. 30° Neigung. Verschattung, Wetter und tatsächlicher Eigenverbrauch können das Ergebnis verändern.</div>
+</section>
+
 <section class="view" id="analysis">
   <h1>Auswertung & Daten</h1>
   <div class="card">
@@ -101,12 +118,12 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 </div>
 
 <nav class="tabs">
-<button class="active" data-view="dashboard">Übersicht</button><button data-view="meter">Zählerstand</button><button data-view="tariffs">Tarife</button><button data-view="payments">Abschläge</button><button data-view="analysis">Auswertung</button>
+<button class="active" data-view="dashboard">Übersicht</button><button data-view="meter">Zählerstand</button><button data-view="tariffs">Tarife</button><button data-view="payments">Abschläge</button><button data-view="solar">Solar</button><button data-view="analysis">Auswertung</button>
 </nav>
 <script>
 const KEY='stromcockpit_v1';
 let db=load();
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{meters:[],tariffs:[],payments:[]}}catch(e){return {meters:[],tariffs:[],payments:[]}}}
+function load(){try{let x=JSON.parse(localStorage.getItem(KEY))||{};if(!Array.isArray(x.meters))x.meters=[];if(!Array.isArray(x.tariffs))x.tariffs=[];if(!Array.isArray(x.payments))x.payments=[];if(!Array.isArray(x.solar))x.solar=[{date:'2026-12-30',value:526.94}];if(x.selfUse==null)x.selfUse=70;return x}catch(e){return {meters:[],tariffs:[],payments:[],solar:[{date:'2026-12-30',value:526.94}],selfUse:70}}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -125,6 +142,51 @@ function costBetween(from,to,kwh){ // weighted by calendar days when tariff chan
  for(let i=0;i<points.length-1;i++){let a=points[i],b=points[i+1],ta=tariffAt(a);if(!ta)continue;let da=new Date(a+'T12:00:00'),dbb=new Date(b+'T12:00:00');let partDays=Math.max(0,Math.round((dbb-da)/86400000));let partKwh=kwh*partDays/days;cost+=partKwh*Number(ta.work)/100;cost+=Number(ta.base)*partDays/30.4375;}
  return cost;
 }
+const SOLAR_INSTALL='2026-06-14';
+// Typical monthly shares of annual PV yield; normalized before use.
+const SOLAR_WEIGHTS=[0.025,0.04,0.08,0.11,0.13,0.14,0.14,0.12,0.09,0.06,0.03,0.025];
+function solarWeight(date){let d=new Date(date+'T12:00:00');let w=SOLAR_WEIGHTS[d.getMonth()];let sum=SOLAR_WEIGHTS.reduce((a,b)=>a+b,0);let days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return w/sum/days;}
+function solarFraction(from,to){if(to<from)return 0;let total=0,d=new Date(from+'T12:00:00'),end=new Date(to+'T12:00:00');while(d<=end){let iso=d.toISOString().slice(0,10);total+=solarWeight(iso);d.setDate(d.getDate()+1)}return total;}
+function solarStats(y){
+ const start=`${y}-05-01`,end=`${y+1}-04-30`,today=new Date().toISOString().slice(0,10);
+ const entries=sorted(db.solar||[]),latest=entries.filter(x=>x.date<=today).at(-1);
+ if(!latest)return null;
+ const actual=Math.max(0,Number(latest.value));
+ const cutoff=latest.date<SOLAR_INSTALL?SOLAR_INSTALL:latest.date;
+ const observedFraction=solarFraction(SOLAR_INSTALL,cutoff);
+ const annualized=observedFraction>0?actual/observedFraction:0;
+ const futureStart=cutoff>start?new Date(cutoff+'T12:00:00'):new Date(start+'T12:00:00');futureStart.setDate(futureStart.getDate()+1);
+ const futureFrom=futureStart.toISOString().slice(0,10);
+ const future=Math.max(0,solarFraction(futureFrom,end))*annualized;
+ const actualInYear=latest.date>=start?actual:0;
+ return {actual:actualInYear,forecast:actualInYear+future,future,annualized,lastDate:latest.date};
+}
+function yearForecast(y){
+ const start=`${y}-05-01`,end=`${y+1}-05-01`,today=new Date().toISOString().slice(0,10);
+ const readings=sorted(db.meters),last=readings.filter(m=>m.date>=start&&m.date<=`${y+1}-04-30`&&m.date<=today).at(-1);
+ if(!last||readings.length<2)return null;
+ const cutoff=last.date,elapsed=Math.round((new Date(cutoff+'T12:00:00')-new Date(start+'T12:00:00'))/86400000);
+ const totalDays=Math.round((new Date(end+'T12:00:00')-new Date(start+'T12:00:00'))/86400000);
+ if(elapsed<1)return null;
+ let observed=0;
+ for(const r of usageRows()){
+   const a=r.from.date<start?start:r.from.date,b=r.to.date>cutoff?cutoff:r.to.date;
+   if(b<=a)continue;
+   const intervalDays=Math.max(1,Math.round((new Date(r.to.date+'T12:00:00')-new Date(r.from.date+'T12:00:00'))/86400000));
+   const usedDays=Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/86400000);
+   observed+=r.kwh*usedDays/intervalDays;
+ }
+ if(observed<=0)return null;
+ const solar=solarStats(y),selfShare=Math.max(0,Math.min(100,Number(db.selfUse??70)))/100;
+ const solarObserved=solar?Math.max(0,solar.actual):0;
+ // Estimate underlying household demand, then subtract only the assumed self-consumed part of future PV generation.
+ const grossObserved=observed+solarObserved*selfShare;
+ const grossDaily=grossObserved/elapsed;
+ const remainingDays=Math.max(0,totalDays-elapsed);
+ const futureSolar=solar?solar.future:0;
+ const futureGrid=Math.max(0,grossDaily*remainingDays-futureSolar*selfShare);
+ return {kwh:observed+futureGrid,observed,elapsed,totalDays,lastDate:cutoff,futureGrid,futureSolar,grossDaily,selfShare};
+}
 function yearStats(y){
  const rows=usageRows().filter(r=>r.to.date>=`${y}-05-01`&&r.to.date<=`${y+1}-04-30`);
  let kwh=rows.reduce((s,r)=>s+r.kwh,0),cost=rows.reduce((s,r)=>s+costBetween(r.from.date,r.to.date,r.kwh),0);
@@ -140,12 +202,14 @@ function render(){
  $('periodLabel').innerHTML=`Abrechnungsjahr<br>${y}/ ${String(y+1).slice(-2)}`;
  $('yearDates').textContent=`01.05.${y} – 30.04.${y+1}`;
  $('yearKwh').textContent=fmt(s.kwh,1)+' kWh';$('yearCost').textContent=euro(s.cost);$('yearPaid').textContent=euro(s.paid);
+ const forecast=yearForecast(y),solar=solarStats(y);$('yearForecast').textContent=forecast?fmt(forecast.kwh,0)+' kWh':'Noch nicht möglich';$('forecastDetail').textContent=forecast?`Saisonale Schätzung: bisher ${fmt(forecast.observed,0)} kWh Netzbezug; Solar-Eigenverbrauch mit ${fmt(forecast.selfShare*100,0)} % angesetzt. Letzter Zählerstand: ${dateFmt(forecast.lastDate)}.`:'Bitte mindestens zwei Zählerstände im Abrechnungsjahr erfassen.';$('solarActual').textContent=solar?fmt(solar.actual,1)+' kWh':'– kWh';$('solarForecast').textContent=solar?fmt(solar.forecast,0)+' kWh':'– kWh';
  $('balance').textContent=(s.balance>=0?'+':'−')+euro(Math.abs(s.balance));$('balance').className='metric '+(s.balance>=0?'positive':'negative');
  $('lastMeter').textContent=last?fmt(last.value)+' kWh':'– kWh';
  $('lastEntry').textContent=last?`${dateFmt(last.date)} · ${fmt(last.value)} kWh`:'Noch keine Zählerstände erfasst.';
  $('meterList').innerHTML=meters.length?meters.slice().reverse().map(m=>`<div class="item"><span>${dateFmt(m.date)}</span><strong>${fmt(m.value)} kWh</strong><button class="delete-btn" data-delete-meter="${m.date}" aria-label="Zählerstand vom ${dateFmt(m.date)} löschen">Löschen</button></div>`).join(''):'<div class="empty">Noch keine Einträge.</div>';
  $('tariffList').innerHTML=db.tariffs.length?sorted(db.tariffs).reverse().map(t=>`<div class="item"><span>Ab ${dateFmt(t.date)}</span><strong>${fmt(t.work,3)} ct/kWh · ${euro(t.base)}/Monat</strong></div>`).join(''):'<div class="empty">Noch keine Tarife hinterlegt.</div>';
  $('paymentList').innerHTML=db.payments.length?db.payments.map((p,i)=>({p,i})).sort((a,b)=>b.p.date.localeCompare(a.p.date)||b.i-a.i).map(({p,i})=>`<div class="item"><span>${dateFmt(p.date)}</span><strong>${euro(p.amount)}</strong><button class="delete-btn" data-delete-payment="${i}" aria-label="Abschlag vom ${dateFmt(p.date)} über ${euro(p.amount)} löschen">Löschen</button></div>`).join(''):'<div class="empty">Noch keine Abschläge erfasst.</div>';
+ $('solarList').innerHTML=(db.solar||[]).length?sorted(db.solar).reverse().map((v,i)=>`<div class="item"><span>${dateFmt(v.date)}</span><strong>${fmt(v.value)} kWh</strong><button class="delete-btn" data-delete-solar="${v.date}">Löschen</button></div>`).join(''):'<div class="empty">Noch keine Solarstände erfasst.</div>'; $('selfUse').value=db.selfUse??70;
  const months=['Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez','Jan','Feb','Mär','Apr'];let vals=months.map((_,i)=>{let mo=(i+4)%12,yr=y+(i>=8?1:0);let key=`${yr}-${String(mo+1).padStart(2,'0')}`;return s.rows.filter(r=>r.to.date.slice(0,7)===key).reduce((a,r)=>a+r.kwh,0)});let max=Math.max(1,...vals);
  $('chart').innerHTML=vals.map((v,i)=>`<div class="barcol"><div class="barval">${v?fmt(v,0):''}</div><div class="bar" style="height:${Math.max(v?5:2,v/max*105)}px;opacity:${v?1:.22}"></div><div class="barname">${months[i]}</div></div>`).join('');
  $('yearSelect').innerHTML=years().map(v=>`<option value="${v}">${v}/${String(v+1).slice(-2)}</option>`).join('');
@@ -155,15 +219,18 @@ function renderAnalysis(){let y=Number($('yearSelect').value||currentStart()),s=
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.view));if(b.dataset.view==='analysis')renderAnalysis()}));
 $('meterList').addEventListener('click',e=>{const btn=e.target.closest('[data-delete-meter]');if(!btn)return;const date=btn.dataset.deleteMeter;const entry=db.meters.find(m=>m.date===date);if(!entry)return;if(!confirm(`Zählerstand vom ${dateFmt(date)} (${fmt(entry.value)} kWh) wirklich löschen? Der Verbrauch wird anschließend neu berechnet.`))return;db.meters=db.meters.filter(m=>m.date!==date);save();});
 $('paymentList').addEventListener('click',e=>{const btn=e.target.closest('[data-delete-payment]');if(!btn)return;const index=Number(btn.dataset.deletePayment);const entry=db.payments[index];if(!entry)return;if(!confirm(`Abschlag vom ${dateFmt(entry.date)} über ${euro(entry.amount)} wirklich löschen?`))return;db.payments.splice(index,1);save();});
+$('solarList').addEventListener('click',e=>{const btn=e.target.closest('[data-delete-solar]');if(!btn)return;const date=btn.dataset.deleteSolar;const entry=db.solar.find(x=>x.date===date);if(!entry)return;if(!confirm(`Solarstand vom ${dateFmt(date)} wirklich löschen?`))return;db.solar=db.solar.filter(x=>x.date!==date);save();});
+$('saveSolar').onclick=()=>{let date=$('solarDate').value,value=Number($('solarValue').value);if(!date||$('solarValue').value===''||!Number.isFinite(value)||value<0)return alert('Bitte Datum und gültigen Solar-Gesamtstand eingeben.');if(date<SOLAR_INSTALL)return alert('Das Ablesedatum darf nicht vor der Inbetriebnahme am 14.06.2026 liegen.');if((db.solar||[]).some(x=>x.date===date))return alert('Für dieses Datum gibt es bereits einen Solarstand.');let prev=sorted(db.solar||[]).filter(x=>x.date<date).at(-1),next=sorted(db.solar||[]).find(x=>x.date>date);if((prev&&value<prev.value)||(next&&value>next.value))return alert('Der kumulierte Solarstand muss mit der Zeit steigen.');db.solar=db.solar||[];db.solar.push({date,value});$('solarValue').value='';save();alert('Solarstand gespeichert.');};
+$('selfUse').onchange=()=>{let n=Number($('selfUse').value);if(!Number.isFinite(n)||n<0||n>100){alert('Bitte einen Wert zwischen 0 und 100 eingeben.');$('selfUse').value=db.selfUse??70;return;}db.selfUse=n;save();};
 $('saveMeter').onclick=()=>{let date=$('meterDate').value,value=Number($('meterValue').value);if(!date||!Number.isFinite(value)||value<0)return alert('Bitte Datum und gültigen Zählerstand eingeben.');if(db.meters.some(m=>m.date===date))return alert('Für dieses Datum gibt es bereits einen Zählerstand.');let prev=sorted(db.meters).filter(m=>m.date<date).at(-1),next=sorted(db.meters).find(m=>m.date>date);if((prev&&value<prev.value)||(next&&value>next.value))return alert('Der Zählerstand passt nicht zur zeitlichen Reihenfolge. Bitte prüfen.');db.meters.push({date,value});$('meterValue').value='';save();alert('Zählerstand gespeichert.')};
 $('saveTariff').onclick=()=>{let date=$('tariffDate').value,work=Number($('workPrice').value),base=Number($('basePrice').value);if(!date||$('workPrice').value===''||$('basePrice').value===''||work<0||base<0)return alert('Bitte Gültigkeitsdatum, Arbeitspreis und Grundgebühr eingeben.');if(db.tariffs.some(t=>t.date===date))return alert('Für dieses Datum ist bereits ein Tarif hinterlegt.');db.tariffs.push({date,work,base});$('workPrice').value='';$('basePrice').value='';save();alert('Tarif gespeichert.')};
 $('savePayment').onclick=()=>{let date=$('paymentDate').value,amount=Number($('paymentAmount').value);if(!date||$('paymentAmount').value===''||amount<=0)return alert('Bitte Datum und Betrag eingeben.');db.payments.push({date,amount});$('paymentAmount').value='';save();alert('Abschlag gespeichert.')};
 $('yearSelect').onchange=renderAnalysis;
 function download(name,content,type='text/csv;charset=utf-8'){let a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\ufeff'+content],{type}));a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
-$('exportAll').onclick=()=>{let lines=['Typ;Datum;Wert 1;Wert 2'];db.meters.forEach(x=>lines.push(`Zählerstand;${x.date};${x.value};kWh`));db.tariffs.forEach(x=>lines.push(`Tarif;${x.date};${x.work};ct/kWh;Grundgebühr ${x.base} EUR/Monat`));db.payments.forEach(x=>lines.push(`Abschlag;${x.date};${x.amount};EUR`));download('stromcockpit-export.csv',lines.join('\n'))};
+$('exportAll').onclick=()=>{let lines=['Typ;Datum;Wert 1;Wert 2'];db.meters.forEach(x=>lines.push(`Zählerstand;${x.date};${x.value};kWh`));db.tariffs.forEach(x=>lines.push(`Tarif;${x.date};${x.work};ct/kWh;Grundgebühr ${x.base} EUR/Monat`));db.payments.forEach(x=>lines.push(`Abschlag;${x.date};${x.amount};EUR`));(db.solar||[]).forEach(x=>lines.push(`Solarproduktion;${x.date};${x.value};kWh`));download('stromcockpit-export.csv',lines.join('\n'))};
 $('backup').onclick=()=>download('stromcockpit-backup.json',JSON.stringify(db,null,2),'application/json');
 $('restoreFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!Array.isArray(x.meters)||!Array.isArray(x.tariffs)||!Array.isArray(x.payments))throw Error();if(confirm('Vorhandene Daten durch dieses Backup ersetzen?')){db=x;save();alert('Backup wiederhergestellt.')}}catch(err){alert('Die Datei ist kein gültiges StromCockpit-Backup.')}e.target.value=''};
-const today=new Date().toISOString().slice(0,10);['meterDate','tariffDate','paymentDate'].forEach(id=>$(id).value=today);
+const today=new Date().toISOString().slice(0,10);['meterDate','tariffDate','paymentDate','solarDate'].forEach(id=>$(id).value=today);
 render();
 </script>
 </body></html>
